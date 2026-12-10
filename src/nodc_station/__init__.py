@@ -14,13 +14,16 @@ def _get_default_station_path(nodc_conf: Config) -> Path:
 
 
 def get_station_object(
-    nodc_conf: Config, path: Path | str | None = None, case_sensitive: bool = True
+    nodc_conf: Config,
+    path: Path | str | None = None,
+    case_sensitive: bool = True,
+    ignore_spaces: bool = False,
 ) -> StationFile:
     if not path and nodc_conf:
         path = _get_default_station_path(nodc_conf)
     if not path:
         raise FileNotFoundError("No config path given och found.")
-    return StationFile(path, case_sensitive=case_sensitive)
+    return StationFile(path, case_sensitive=case_sensitive, ignore_spaces=ignore_spaces)
 
 
 @functools.cache

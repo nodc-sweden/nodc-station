@@ -144,11 +144,18 @@ class MatchingStations:
 class StationFile:
     """Class to handle the official station list att SMHI"""
 
-    def __init__(self, path: pathlib.Path, case_sensitive: bool = True, **kwargs):
+    def __init__(
+        self,
+        path: pathlib.Path,
+        case_sensitive: bool = True,
+        ignore_spaces: bool = False,
+        **kwargs,
+    ):
         self._path = pathlib.Path(path)
         self._encoding = kwargs.get("encoding", "cp1252")
         self._delimiter = "\t"
         self._case_sensitive = case_sensitive
+        self._ignore_spaces = ignore_spaces
 
         self._header = []
         self._data = dict()
@@ -256,21 +263,19 @@ class StationFile:
         )
 
     def _add_synonyms_to_geopan_df(self):
-        if self._case_sensitive:
-            self._geopan_df["synonyms"] = self._geopan_df["station_name"].str.split(
-                "DUMMY"
-            )
-            synonym_function = _combine_synonyms_columns
-        else:
-            self._geopan_df["synonyms"] = (
-                self._geopan_df["station_name"].str.upper().str.split("DUMMY")
-            )
-            synonym_function = _combine_synonym_columns_uppercase
+        self._geopan_df["synonyms"] = self._geopan_df["station_name"]
 
-        # Om SYNONYM_NAMES inte är null, splitta på <or> och lägg till i 'synonyms'
+        if self._ignore_spaces:
+            self._geopan_df["synonyms"] = self._geopan_df["synonyms"].str.replace(
+                " ", "", regex=False
+            )
+
+        self._geopan_df["synonyms"] = self._geopan_df["synonyms"].str.split("DUMMY")
+
         mask = self._geopan_df["SYNONYM_NAMES"].notna()
+
         self._geopan_df.loc[mask, "synonyms"] = self._geopan_df.loc[mask].apply(
-            synonym_function, axis=1
+            lambda row: self._combine_synonyms_columns(row), axis=1
         )
 
         # Lägg till värden från övriga kolumner (om de finns i keys_as_synonyms)
@@ -283,6 +288,17 @@ class StationFile:
                     ),
                     axis=1,
                 )
+
+    def _combine_synonyms_columns(self, row):
+        if self._case_sensitive:
+            synonyms = row["SYNONYM_NAMES"].split("<or>")
+        else:
+            synonyms = row["SYNONYM_NAMES"].upper().split("<OR>")
+
+        if self._ignore_spaces:
+            synonyms = [s.replace(" ", "") for s in synonyms]
+
+        return row["synonyms"] + synonyms
 
     def get_station_name_list(self) -> list[str]:
         return sorted(self.pol_df["station_name"])
@@ -341,16 +357,14 @@ class StationFile:
         return pos_df.to_crs("3006")["geometry"].squeeze()
 
     def get_stations_with_matching_synonym(self, name: str) -> list[dict]:
-        if self._case_sensitive:
-            df = self._geopan_df[
-                self._geopan_df["synonyms"].apply(lambda synonyms: name in synonyms)
-            ]
-        else:
-            df = self._geopan_df[
-                self._geopan_df["synonyms"].apply(
-                    lambda synonyms: name.upper() in synonyms
-                )
-            ]
+        if not self._case_sensitive:
+            name = name.upper()
+        if self._ignore_spaces:
+            name = name.replace(" ", "")
+
+        df = self._geopan_df[
+            self._geopan_df["synonyms"].apply(lambda synonyms: name in synonyms)
+        ]
 
         return df.to_dict(orient="records")
 
@@ -403,11 +417,3 @@ class StationFile:
         return_df = self._geopan_df.loc[within_buffer, :].copy()
         return_df.reset_index(inplace=True)
         return return_df
-
-
-def _combine_synonyms_columns(row):
-    return row["synonyms"] + row["SYNONYM_NAMES"].split("<or>")
-
-
-def _combine_synonym_columns_uppercase(row):
-    return row["synonyms"] + row["SYNONYM_NAMES"].upper().split("<OR>")
