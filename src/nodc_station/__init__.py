@@ -33,9 +33,12 @@ def get_matching_stations(
     lat_dd: float | None = None,
     lon_dd: float | None = None,
     case_sensitive: bool = True,
+    ignore_spaces: bool = False,
 ) -> MatchingStations:
     return get_station_object(
-        nodc_conf, case_sensitive=case_sensitive
+        nodc_conf,
+        case_sensitive=case_sensitive,
+        ignore_spaces=ignore_spaces,
     ).get_matching_stations(name=name, lat_dd=lat_dd, lon_dd=lon_dd)
 
 
